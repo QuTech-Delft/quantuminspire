@@ -6,8 +6,8 @@ import pytest
 import responses
 from freezegun import freeze_time
 from pytest_mock import MockerFixture
+from qi2_shared.settings import AuthSettings, TokenInfo
 
-from quantuminspire.settings.user_settings import AuthSettings, TokenInfo
 from quantuminspire.utils.authentication import AuthorisationError, OauthDeviceSession
 
 EXAMPLE_TOKENINFO = TokenInfo(

@@ -1,4 +1,5 @@
 import inspect
+import os
 from pathlib import Path
 from typing import Optional
 
@@ -16,6 +17,14 @@ class TestBaseDirMixin:
     def base_dir(cls) -> Path:
         assert cls._override_base_dir is not None
         return cls._override_base_dir
+
+
+@pytest.fixture(autouse=True)
+def clean_qi2_env(monkeypatch: MonkeyPatch) -> None:
+    """Make sure QI2_ variables in a developer's shell (e.g. QI2_DEV_HOST) don't leak into the tests."""
+    for name in os.environ:
+        if name.upper().startswith("QI2_"):
+            monkeypatch.delenv(name)
 
 
 @pytest.fixture(autouse=True)
