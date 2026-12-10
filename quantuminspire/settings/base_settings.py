@@ -16,7 +16,7 @@ def ensure_config_file_exists(
 ) -> None:
     """Ensure a JSON config file exists, creating it with default content if needed.
 
-    The file is created readable and writable by its owner only, in an owner-only folder if that is missing.
+    The file is created readable and writable by its owner only, and its folder is made owner-only.
 
     Args:
         file_path: Path to the config file.
