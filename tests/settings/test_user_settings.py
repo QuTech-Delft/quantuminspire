@@ -140,6 +140,19 @@ def test_save_tightens_existing_world_readable_file(user_settings: DummyUserSett
 
 
 @posix_only
+def test_save_tightens_existing_world_readable_folder(user_settings: DummyUserSettings) -> None:
+    # Arrange
+    config_folder = user_settings.json_file().parent
+    config_folder.chmod(0o755)
+
+    # Act
+    user_settings.save()
+
+    # Assert
+    assert _mode(config_folder) == API_SETTINGS_DIR_MODE
+
+
+@posix_only
 def test_config_file_is_created_private(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
     monkeypatch.setattr(DummyUserSettings, "_override_base_dir", tmp_path)
