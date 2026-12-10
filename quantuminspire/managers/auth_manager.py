@@ -68,19 +68,16 @@ class AuthManager:
         self._user_settings.auths[host].tokens = None
         self._user_settings.save()
 
-    def login(self, host: Url, override_auth_config: bool) -> None:
+    def login(self, host: Url) -> None:
         """Perform an interactive OAuth login for the given host.
 
-        Optionally fetches authentication configuration, starts the OAuth device
-        flow, stores the obtained tokens, and sets the team member ID.
+        Fetches the authentication configuration from the host, starts the OAuth device flow, stores the obtained
+        tokens, and sets the team member ID.
 
         Args:
             host: API host to authenticate against.
-            override_auth_config: If False, fetch auth configuration from the host
-                before logging in.
         """
-        if not override_auth_config:
-            run_async(self._fetch_auth_settings(host))
+        run_async(self._fetch_auth_settings(host))
 
         host_auth_settings = self._user_settings.auths[host]
 
@@ -101,15 +98,25 @@ class AuthManager:
         print(f"Login successful! Using member ID {host_auth_settings.team_member_id}", flush=True)
 
     async def _fetch_auth_settings(self, host: Url) -> None:
-        """Fetch suggested auth settings for host."""
+        """Fetch the auth settings for the host and update the stored ones with them.
+
+        Only the fields the host provides are updated. The other settings of an existing entry, such as the scope and
+        the team member ID, are kept.
+        """
 
         async with ApiClient(Configuration(host=host)) as api_client:
             auth_config = await AuthConfigApi(api_client).auth_config_auth_config_get()
-            self._user_settings.auths[host] = AuthSettings(
-                client_id=auth_config.client_id,
-                audience=auth_config.audience,
-                well_known_endpoint=auth_config.well_known_endpoint,
-            )
+
+        server_fields = {
+            "client_id": auth_config.client_id,
+            "audience": auth_config.audience,
+            "well_known_endpoint": auth_config.well_known_endpoint,
+        }
+        existing = self._user_settings.auths.get(host)
+        if existing is None:
+            self._user_settings.auths[host] = AuthSettings(**server_fields)
+        else:
+            self._user_settings.auths[host] = existing.model_copy(update=server_fields)
 
     def _store_tokens(self, host: Url, tokens: TokenInfo) -> None:
         """Store OAuth tokens for a given host.

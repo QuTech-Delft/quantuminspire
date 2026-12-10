@@ -36,21 +36,28 @@ def test_login(mock_api: MagicMock) -> None:
     result = runner.invoke(app, ["login"])
 
     assert result.exit_code == 0, repr(result.exception)
-    mock_api.login.assert_called_once_with(False, False)
-
-
-def test_login_with_override_auth_config(mock_api: MagicMock) -> None:
-    result = runner.invoke(app, ["login", "--override-auth-config"])
-
-    assert result.exit_code == 0, repr(result.exception)
-    mock_api.login.assert_called_once_with(True, False)
+    mock_api.login.assert_called_once_with(force=False)
 
 
 def test_login_with_force(mock_api: MagicMock) -> None:
     result = runner.invoke(app, ["login", "--force"])
 
     assert result.exit_code == 0, repr(result.exception)
-    mock_api.login.assert_called_once_with(False, True)
+    mock_api.login.assert_called_once_with(force=True)
+
+
+def test_login_rejects_removed_override_auth_config(mock_api: MagicMock) -> None:
+    result = runner.invoke(app, ["login", "--override-auth-config"])
+
+    assert result.exit_code != 0
+    mock_api.login.assert_not_called()
+
+
+def test_login_help_does_not_list_override_auth_config() -> None:
+    result = runner.invoke(app, ["login", "--help"])
+
+    assert result.exit_code == 0
+    assert "--override-auth-config" not in result.stdout
 
 
 def test_login_host_option_hidden_from_help() -> None:

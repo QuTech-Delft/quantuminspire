@@ -71,11 +71,10 @@ class Api:
         self._auth_manager = auth_manager or AuthManager(user_settings=self._config_manager.user_settings)
         self._resource_manager = resource_manager or ResourceManager()
 
-    def login(self, override_auth_config: bool = False, force: bool = False) -> None:
+    def login(self, *, force: bool = False) -> None:
         """Log in to the Quantum Inspire platform.
 
         Args:
-            override_auth_config: Whether to override existing authentication configuration.
             force: Force a new login even if already logged in.
         """
         resolved_host = self._config_manager.get("host")
@@ -85,7 +84,7 @@ class Api:
 
         try:
             if force or self._login_required(resolved_host):
-                self._auth_manager.login(resolved_host, override_auth_config)
+                self._auth_manager.login(resolved_host)
             else:
                 print("Already logged in, simply refreshing tokens.")
                 self._auth_manager.refresh_tokens(resolved_host)

@@ -60,6 +60,9 @@ This will open a browser window that will allow you to login or create an accoun
 > [!WARNING]
 > If after installing latest version, you recieve errors with respect to token validity, please run `qi logout` and then again log in using `qi login`
 
+> [!NOTE]
+> The `--override-auth-config` option has been removed. `qi login` always uses the login settings provided by Quantum Inspire.
+
 ## Logout
 
 To log out from the platform, run:

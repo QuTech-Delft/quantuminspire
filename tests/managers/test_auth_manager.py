@@ -12,7 +12,7 @@ from pytest import MonkeyPatch
 from pytest_mock import MockerFixture
 
 from quantuminspire.managers.auth_manager import AuthManager
-from quantuminspire.settings.user_settings import UserSettings
+from quantuminspire.settings.user_settings import AuthSettings, TokenInfo, UserSettings
 from quantuminspire.utils.authentication import OauthDeviceSession
 from tests.conftest import TestBaseDirMixin
 
@@ -98,16 +98,7 @@ def test_login_required(auth_manager: AuthManager, mocker: MockerFixture, is_aut
     assert auth_manager.login_required(host) is login_required
 
 
-@pytest.mark.parametrize(
-    "override_auth_config",
-    [
-        (True),
-        (False),
-    ],
-)
-def test_login(
-    auth_manager: AuthManager, oauth_session: MagicMock, mocker: MockerFixture, override_auth_config: bool
-) -> None:
+def test_login(auth_manager: AuthManager, oauth_session: MagicMock, mocker: MockerFixture) -> None:
     host = "http://example.com"
     auth_manager._user_settings.auths[host] = MagicMock(team_member_id=2)
     fetch_auth = mocker.patch.object(auth_manager, "_fetch_auth_settings", return_value=AsyncMock())
@@ -122,45 +113,76 @@ def test_login(
     mock_print = mocker.patch("builtins.print")
 
     # Act
-    auth_manager.login(host, override_auth_config)
+    auth_manager.login(host)
     store_tokens_mock.assert_called_once_with(host, mock_tokens)
     # The login message (URL + user code) must reach the user before the
     # blocking token poll: without flush it can sit in a buffered stdout
     # while the user waits, looking like a hang.
     flushed_messages = [call.args[0] for call in mock_print.call_args_list if call.kwargs.get("flush") is True]
     assert any("some-code" in message for message in flushed_messages)
-    if not override_auth_config:
-        fetch_auth.assert_awaited_once()
-    else:
-        fetch_auth.assert_not_awaited()
+    fetch_auth.assert_awaited_once()
 
 
-async def test_fetch_auth_settings(auth_manager: AuthManager, mocker: MockerFixture) -> None:
-    # Arrange
-    client_id = "test_client_id"
-    audience = "test_audience"
-    well_known_endpoint = "https://test.endpoint/.well-known/config"
+@pytest.fixture
+def auth_config_api(mocker: MockerFixture) -> AsyncMock:
+    auth_config = MagicMock()
+    auth_config.client_id = "test_client_id"
+    auth_config.audience = "test_audience"
+    auth_config.well_known_endpoint = "https://test.endpoint/.well-known/config"
+
+    api = AsyncMock()
+    api.auth_config_auth_config_get = AsyncMock(return_value=auth_config)
+    mocker.patch("quantuminspire.managers.auth_manager.ApiClient", return_value=MagicMock())
+    mocker.patch("quantuminspire.managers.auth_manager.AuthConfigApi", return_value=api)
+    return api
+
+
+async def test_fetch_auth_settings(auth_manager: AuthManager, auth_config_api: AsyncMock) -> None:
     host = "http://example.com"
 
-    auth_config = MagicMock()
-    auth_config.client_id = client_id
-    auth_config.audience = audience
-    auth_config.well_known_endpoint = well_known_endpoint
-
-    auth_config_api = AsyncMock()
-    auth_config_api.auth_config_auth_config_get = AsyncMock(return_value=auth_config)
-
-    mocker.patch("quantuminspire.managers.auth_manager.ApiClient", return_value=MagicMock())
-    mocker.patch("quantuminspire.managers.auth_manager.AuthConfigApi", return_value=auth_config_api)
-
-    # Act
     await auth_manager._fetch_auth_settings(host)
     auth_settings = auth_manager._user_settings.auths[host]
 
-    # Assert
-    assert auth_settings.client_id == client_id
-    assert auth_settings.audience == audience
-    assert auth_settings.well_known_endpoint == well_known_endpoint
+    assert auth_settings.client_id == "test_client_id"
+    assert auth_settings.audience == "test_audience"
+    assert auth_settings.well_known_endpoint == "https://test.endpoint/.well-known/config"
+    assert auth_settings.tokens is None
+    assert auth_settings.team_member_id is None
+
+
+async def test_fetch_auth_settings_keeps_other_fields(auth_manager: AuthManager, auth_config_api: AsyncMock) -> None:
+    # Only the three fields the host provides are replaced; the rest of the stored entry is kept
+    host = "http://example.com"
+    tokens = TokenInfo(access_token="access", expires_in=300, refresh_token="refresh")
+    auth_manager._user_settings.auths[host] = AuthSettings(
+        client_id="old_client_id",
+        audience="old_audience",
+        well_known_endpoint="https://old.endpoint/.well-known/config",
+        scope="custom scope",
+        tokens=tokens,
+        team_member_id=7,
+    )
+
+    await auth_manager._fetch_auth_settings(host)
+    auth_settings = auth_manager._user_settings.auths[host]
+
+    assert auth_settings.client_id == "test_client_id"
+    assert auth_settings.audience == "test_audience"
+    assert auth_settings.well_known_endpoint == "https://test.endpoint/.well-known/config"
+    assert auth_settings.scope == "custom scope"
+    assert auth_settings.tokens == tokens
+    assert auth_settings.team_member_id == 7
+
+
+async def test_fetch_auth_settings_leaves_other_hosts_alone(
+    auth_manager: AuthManager, auth_config_api: AsyncMock
+) -> None:
+    other = AuthSettings(client_id="other_client_id", team_member_id=3)
+    auth_manager._user_settings.auths["http://other.com"] = other
+
+    await auth_manager._fetch_auth_settings("http://example.com")
+
+    assert auth_manager._user_settings.auths["http://other.com"] == other
 
 
 async def test_wait_until_token_becomes_valid(auth_manager: AuthManager) -> None:
