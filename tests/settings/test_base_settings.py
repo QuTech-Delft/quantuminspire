@@ -1,4 +1,6 @@
 import json
+import stat
+import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -76,3 +78,23 @@ def test_ensure_file_path_exists_for_coverage(tmp_path: Path) -> None:
     _ = DummyTestSettings()
     _ = DummyTestSettings()
     assert DummyTestSettings.json_file().exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file permissions")
+def test_config_file_is_private(test_settings: DummyTestSettings) -> None:
+    file_path = test_settings.json_file()
+
+    assert stat.S_IMODE(file_path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(file_path.parent.stat().st_mode) == 0o700
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file permissions")
+def test_save_restricts_existing_world_readable_file(test_settings: DummyTestSettings) -> None:
+    file_path = test_settings.json_file()
+    file_path.chmod(0o644)
+
+    # Act
+    test_settings.set_value("test_model.foo", 1)
+
+    # Assert
+    assert stat.S_IMODE(file_path.stat().st_mode) == 0o600

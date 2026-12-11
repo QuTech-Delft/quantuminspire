@@ -7,6 +7,24 @@ from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
+CONFIG_DIR_MODE = 0o700
+CONFIG_FILE_MODE = 0o600
+
+
+def write_private_file(file_path: Path, content: str, file_encoding: Optional[str] = None) -> None:
+    """Write content to a file that is only readable and writable by its owner.
+
+    The config file may contain secrets such as API access tokens, so it must not be world readable.
+
+    Args:
+        file_path: Path to the file.
+        content: Text to write.
+        file_encoding: Optional file encoding (defaults to system default).
+    """
+    file_path.touch(mode=CONFIG_FILE_MODE, exist_ok=True)
+    file_path.chmod(CONFIG_FILE_MODE)
+    file_path.write_text(content, encoding=file_encoding)
+
 
 def ensure_config_file_exists(
     file_path: Path,
@@ -21,9 +39,9 @@ def ensure_config_file_exists(
         default_factory: Optional callable that returns a dict to use as default content.
     """
     if not file_path.exists():
-        file_path.parent.mkdir(parents=True, exist_ok=True)
+        file_path.parent.mkdir(mode=CONFIG_DIR_MODE, parents=True, exist_ok=True)
         default_content = default_factory() if default_factory else {}
-        file_path.write_text(json.dumps(default_content, indent=4), encoding=file_encoding)
+        write_private_file(file_path, json.dumps(default_content, indent=4), file_encoding)
 
 
 class JsonConfigSettingsSource(PydanticBaseSettingsSource):
@@ -157,8 +175,10 @@ class BaseConfigSettings(BaseSettings, ABC):  # pylint: disable=too-few-public-m
     def save(self) -> None:
         """Save the model instance to its JSON file."""
 
-        self.__class__.json_file().write_text(
-            self.model_dump_json(indent=4), encoding=self.model_config.get("env_file_encoding", "utf-8")
+        write_private_file(
+            self.__class__.json_file(),
+            self.model_dump_json(indent=4),
+            self.model_config.get("env_file_encoding", "utf-8"),
         )
 
     @staticmethod
