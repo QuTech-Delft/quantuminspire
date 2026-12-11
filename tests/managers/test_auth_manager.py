@@ -8,13 +8,14 @@ import jwt
 import pytest
 from compute_api_client import Member, Role
 from compute_api_client.exceptions import ForbiddenException
-from pytest import MonkeyPatch
 from pytest_mock import MockerFixture
+from qi2_shared.settings import AuthSettings
 
 from quantuminspire.managers.auth_manager import AuthManager
 from quantuminspire.settings.user_settings import UserSettings
 from quantuminspire.utils.authentication import OauthDeviceSession
 from tests.conftest import TestBaseDirMixin
+from tests.utils.test_authentication import EXAMPLE_TOKENINFO
 
 
 class DummyUserSettings(TestBaseDirMixin, UserSettings):
@@ -41,13 +42,6 @@ def oauth_session(mocker: MockerFixture) -> MagicMock:
 def auth_manager(user_settings: DummyUserSettings) -> AuthManager:
     instance = AuthManager(user_settings=user_settings)
     return instance
-
-
-@pytest.fixture(autouse=True)
-def clean_env(monkeypatch: MonkeyPatch) -> None:
-    # make sure a dev's shell doesn't leak into the tests
-    monkeypatch.delenv("QI2_DEV_HOST", raising=False)
-    monkeypatch.delenv("QI2_DEFAULT_HOST", raising=False)
 
 
 def test_refresh_tokens(auth_manager: AuthManager, oauth_session: MagicMock, mocker: MockerFixture) -> None:
@@ -245,9 +239,7 @@ def test_logout(
 ) -> None:
     """Test that logout revokes tokens when they exist and always clears them."""
     host = "https://example.com"
-    mock_auth_settings = MagicMock()
-    mock_auth_settings.tokens = MagicMock() if has_tokens else None
-    auth_manager._user_settings.auths[host] = mock_auth_settings
+    auth_manager._user_settings.auths[host] = AuthSettings(tokens=EXAMPLE_TOKENINFO if has_tokens else None)
 
     auth_manager.logout(host)
 
@@ -262,11 +254,12 @@ def test_store_tokens(auth_manager: AuthManager, mocker: MockerFixture) -> None:
     # Arrange
     _ = mocker.patch.object(auth_manager, "_get_team_member_id", return_value=1)
     host = "https://host"
-    auth_manager._user_settings.auths[host] = MagicMock()
+    auth_manager._user_settings.auths[host] = AuthSettings()
     # Act
-    auth_manager._store_tokens(host, MagicMock())
+    auth_manager._store_tokens(host, EXAMPLE_TOKENINFO)
     # Assert
     assert auth_manager._user_settings.auths[host].team_member_id == 1
+    assert auth_manager._user_settings.auths[host].tokens == EXAMPLE_TOKENINFO
 
 
 def _make_token(iat: int) -> str:

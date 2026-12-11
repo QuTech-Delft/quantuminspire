@@ -98,9 +98,7 @@ def test_get_valid_key(config_manager: ConfigManager, key: str, expected_value: 
     assert config_manager.get(key) == expected_value
 
 
-def test_get_host_uses_default_host(config_manager: ConfigManager, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("QI2_DEV_HOST", raising=False)
-
+def test_get_host_uses_default_host(config_manager: ConfigManager) -> None:
     assert config_manager.get("host") == config_manager.user_settings.default_host
 
 

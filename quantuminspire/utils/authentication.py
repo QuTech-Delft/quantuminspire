@@ -3,8 +3,7 @@ from typing import Any, Dict, Tuple, cast
 
 import requests
 from oauthlib.oauth2 import Client
-
-from quantuminspire.settings.user_settings import AuthSettings, TokenInfo
+from qi2_shared.settings import AuthSettings, TokenInfo
 
 
 class AuthorisationError(Exception):
