@@ -55,13 +55,75 @@ In order to login to the platform, run the following command:
 qi login
 ```
 
-This will open a browser window that will allow you to login or create an account.
+This prints a login link and a short code, and opens the link in your browser, where you can log in or create an account. Once you approve the login in the browser, the CLI finishes on its own:
+
+```text
+Opening the login page in your browser.
+If it does not open, log in from a browser on any device, for example your laptop or phone.
+
+Open this page:
+    https://auth.quantum-inspire.com/activate
+and enter the code:
+    ABCD-EFGH
+
+Or open this link, which fills in the code for you:
+    https://auth.quantum-inspire.com/activate?user_code=ABCD-EFGH
+
+The code expires in 15 minutes.
+
+Waiting for you to log in... (press Ctrl+C to cancel)
+```
+
+You do not have to approve the login on the machine where you run `qi login`: any browser on any device works, for example your laptop or phone. This is what makes it possible to log in on a machine without a browser.
+
+### Options
+
+| Option | What it does |
+|---|---|
+| `--no-browser` | Does not open a browser on this machine; only prints the link and the code. Use this on machines without a graphical browser, such as HPC systems and remote servers. |
+| `--force` | Starts a new login even if you are already logged in. Without it, `qi login` attempts to refresh your existing login. |
+
+### Logging in on an HPC system or remote server
+
+On a machine without a graphical browser, for example an HPC login node you reach over SSH, run:
+
+```bash
+qi login --no-browser
+```
+
+Then, on your laptop or phone:
+
+1. Open the printed page and enter the printed code, or open the printed link that already has the code in it.
+2. Log in and approve the request.
+
+The CLI on the remote machine notices the approval and finishes the login.
+
+> [!NOTE]
+> The machine where you run `qi login` needs internet access to reach Quantum Inspire.
+
+### Logging in with a text-based browser
+
+If the machine only has a text-based browser, such as `lynx`, you can also log in from it. Without `--no-browser`, `qi login` opens it in your terminal. Then:
+
+1. Accept the cookies when asked (in `lynx`, press `A` to always accept them).
+2. Check that the code shown is the one printed in your terminal, and select **Confirm**.
+3. Enter your email address and password, and select **Continue**.
+4. Once you have logged in, quit the browser (in `lynx`, press `q`). The CLI finishes the login after the browser is closed.
+
+Logging in with a passkey or security key does not work in a text-based browser, and logging in with GitHub may not work either. In those cases, quit the browser and log in from a browser on another device instead.
+
+### Troubleshooting login
+
+- **A text-based browser (such as `lynx` or `w3m`) takes over your terminal.** Without `--no-browser`, the CLI opens a browser, and on machines without a graphical browser this can be a text-based one. You can log in from it (see [Logging in with a text-based browser](#logging-in-with-a-text-based-browser)), or quit it (usually by pressing `q`) and use the link and code printed above it on another device. To skip the text-based browser, run `qi login --no-browser`.
+- **The code expired.** The code is valid for a limited time (shown in the message). Run `qi login` again to get a new one.
+- **`qi login` says "Already logged in" but then fails.** Your saved login can no longer be refreshed, for example because you have not used it for a long time. Run `qi login --force` to log in again.
 
 > [!WARNING]
 > If after installing latest version, you recieve errors with respect to token validity, please run `qi logout` and then again log in using `qi login`
 
 > [!NOTE]
 > The `--override-auth-config` option has been removed. `qi login` always uses the login settings provided by Quantum Inspire.
+
 
 ## Logout
 
