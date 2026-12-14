@@ -156,7 +156,7 @@ def test_login_prints_instructions_before_opening_browser(
 
 
 def test_login_without_browser(auth_manager: AuthManager, login_mocks: dict[str, MagicMock]) -> None:
-    auth_manager.login("http://example.com", no_browser=True)
+    auth_manager.login("http://example.com", browser=False)
 
     login_mocks["browser"].assert_not_called()
     printed = _printed(login_mocks["print"])
@@ -184,19 +184,19 @@ def test_login_without_complete_uri(
 
 
 @pytest.mark.parametrize(
-    "no_browser, first_line",
+    "browser, first_line",
     [
-        (False, "Opening the login page in your browser."),
-        (True, "To log in, use a browser on any device, for example your laptop or phone."),
+        (True, "Opening the login page in your browser."),
+        (False, "To log in, use a browser on any device, for example your laptop or phone."),
     ],
 )
-def test_login_instructions(no_browser: bool, first_line: str) -> None:
+def test_login_instructions(browser: bool, first_line: str) -> None:
     message = AuthManager._login_instructions(
         verification_uri="https://auth.example.com/device",
         verification_uri_complete="https://auth.example.com/device?user_code=ABCD-EFGH",
         user_code="ABCD-EFGH",
         expires_in=600,
-        no_browser=no_browser,
+        browser=browser,
     )
 
     assert message.splitlines()[0] == first_line
@@ -221,7 +221,7 @@ def test_login_instructions_expiry(expires_in: int | None, expected: str | None)
         verification_uri_complete=None,
         user_code="ABCD-EFGH",
         expires_in=expires_in,
-        no_browser=True,
+        browser=False,
     )
 
     assert "fills in the code" not in message

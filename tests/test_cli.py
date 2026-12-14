@@ -36,21 +36,28 @@ def test_login(mock_api: MagicMock) -> None:
     result = runner.invoke(app, ["login"])
 
     assert result.exit_code == 0, repr(result.exception)
-    mock_api.login.assert_called_once_with(force=False, no_browser=False)
+    mock_api.login.assert_called_once_with(force=False, browser=True)
 
 
 def test_login_with_force(mock_api: MagicMock) -> None:
     result = runner.invoke(app, ["login", "--force"])
 
     assert result.exit_code == 0, repr(result.exception)
-    mock_api.login.assert_called_once_with(force=True, no_browser=False)
+    mock_api.login.assert_called_once_with(force=True, browser=True)
+
+
+def test_login_with_browser(mock_api: MagicMock) -> None:
+    result = runner.invoke(app, ["login", "--browser"])
+
+    assert result.exit_code == 0, repr(result.exception)
+    mock_api.login.assert_called_once_with(force=False, browser=True)
 
 
 def test_login_with_no_browser(mock_api: MagicMock) -> None:
     result = runner.invoke(app, ["login", "--no-browser"])
 
     assert result.exit_code == 0, repr(result.exception)
-    mock_api.login.assert_called_once_with(force=False, no_browser=True)
+    mock_api.login.assert_called_once_with(force=False, browser=False)
 
 
 def test_login_rejects_removed_override_auth_config(mock_api: MagicMock) -> None:
@@ -65,6 +72,7 @@ def test_login_help_lists_flags() -> None:
 
     assert result.exit_code == 0
     assert "--no-browser" in result.stdout
+    assert "--no-no-browser" not in result.stdout
     assert "--override-auth-config" not in result.stdout
 
 

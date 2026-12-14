@@ -102,7 +102,7 @@ def test_refresh_auth_tokens_calls_login_when_login_required(
 
     # Assert
     mock_auth_manager.login_required.assert_called_with(TEST_HOST)
-    mock_auth_manager.login.assert_called_with(TEST_HOST, no_browser=False)
+    mock_auth_manager.login.assert_called_with(TEST_HOST, browser=True)
 
 
 @pytest.mark.keep_auth_tokens_wrapper
@@ -145,16 +145,16 @@ def test_login_force(api_instance: Api, mock_auth_manager: Mock) -> None:
     # Act
     api_instance.login(force=True)
 
-    mock_auth_manager.login.assert_called_with(TEST_HOST, no_browser=False)
+    mock_auth_manager.login.assert_called_with(TEST_HOST, browser=True)
     mock_auth_manager.refresh_tokens.assert_not_called()
 
 
 def test_login_without_browser(api_instance: Api, mock_auth_manager: Mock) -> None:
     mock_auth_manager.login_required.return_value = True
 
-    api_instance.login(no_browser=True)
+    api_instance.login(browser=False)
 
-    mock_auth_manager.login.assert_called_with(TEST_HOST, no_browser=True)
+    mock_auth_manager.login.assert_called_with(TEST_HOST, browser=False)
 
 
 def test_login_arguments_are_keyword_only(api_instance: Api) -> None:
@@ -171,7 +171,7 @@ def test_login_user_not_authenticated(api_instance: Api, mock_auth_manager: Mock
     # Act
     api_instance.login()
 
-    mock_auth_manager.login.assert_called_with(TEST_HOST, no_browser=False)
+    mock_auth_manager.login.assert_called_with(TEST_HOST, browser=True)
     mock_auth_manager.refresh_tokens.assert_not_called()
 
 

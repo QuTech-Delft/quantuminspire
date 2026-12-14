@@ -71,12 +71,13 @@ class Api:
         self._auth_manager = auth_manager or AuthManager(user_settings=self._config_manager.user_settings)
         self._resource_manager = resource_manager or ResourceManager()
 
-    def login(self, *, force: bool = False, no_browser: bool = False) -> None:
+    def login(self, *, force: bool = False, browser: bool = True) -> None:
         """Log in to the Quantum Inspire platform.
 
         Args:
             force: Force a new login even if already logged in.
-            no_browser: Do not attempt to open a browser for the login, only print out the link and code.
+            browser: Whether to open the login page in a browser on this machine. If False, only the login link and
+                code are printed.
         """
         resolved_host = self._config_manager.get("host")
 
@@ -85,7 +86,7 @@ class Api:
 
         try:
             if force or self._login_required(resolved_host):
-                self._auth_manager.login(resolved_host, no_browser=no_browser)
+                self._auth_manager.login(resolved_host, browser=browser)
             else:
                 print("Already logged in, simply refreshing tokens.")
                 self._auth_manager.refresh_tokens(resolved_host)

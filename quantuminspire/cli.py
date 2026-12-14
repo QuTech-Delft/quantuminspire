@@ -231,17 +231,16 @@ def main() -> None:
 @app.command("login")
 def login(
     force: bool = typer.Option(False, help="Force a new login even if already logged in."),
-    no_browser: bool = typer.Option(
-        False,
-        "--no-browser",
-        help="Do not open a browser on this machine; only print the login link and code. "
-        "Use this on machines without a graphical browser, such as HPC systems or remote servers.",
+    browser: bool = typer.Option(
+        True,
+        help="Whether to automatically open a browser on this machine; use --no-browser to only print the login link "
+        "and code.",
     ),
 ) -> None:
     """Authenticate to Quantum Inspire.
 
-    Prints a login link and a code, and opens the link in your browser. You can approve the login from a browser
-    on any device, for example your laptop or phone, so this machine does not need a browser.
+    Prints a login link and a code, and opens the link in your browser. You can approve the login from a browser on
+    any device.
 
     \b
     Examples:
@@ -250,7 +249,7 @@ def login(
       qi login --force
     """
     api = Api()
-    api.login(force=force, no_browser=no_browser)
+    api.login(force=force, browser=browser)
 
 
 @app.command("logout")

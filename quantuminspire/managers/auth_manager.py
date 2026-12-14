@@ -68,7 +68,7 @@ class AuthManager:
         self._user_settings.auths[host].tokens = None
         self._user_settings.save()
 
-    def login(self, host: Url, no_browser: bool = False) -> None:
+    def login(self, host: Url, browser: bool = True) -> None:
         """Perform an interactive OAuth login for the given host.
 
         Fetches the authentication configuration from the host, starts the OAuth device flow, stores the obtained
@@ -79,7 +79,7 @@ class AuthManager:
 
         Args:
             host: API host to authenticate against.
-            no_browser: Whether to skip attempting to open the login page in a browser on this machine.
+            browser: Whether to open the login page in a browser on this machine.
         """
         run_async(self._fetch_auth_settings(host))
 
@@ -100,11 +100,11 @@ class AuthManager:
                 verification_uri_complete=verification_uri_complete,
                 user_code=str(login_info["user_code"]),
                 expires_in=login_info.get("expires_in"),
-                no_browser=no_browser,
+                browser=browser,
             ),
             flush=True,
         )
-        if not no_browser:
+        if browser:
             webbrowser.open(login_link, new=2)
 
         print("\nWaiting for you to log in... (press Ctrl+C to cancel)", flush=True)
@@ -118,7 +118,7 @@ class AuthManager:
         verification_uri_complete: Optional[str],
         user_code: str,
         expires_in: Optional[int],
-        no_browser: bool,
+        browser: bool,
     ) -> str:
         """Build the message that tells the user how to approve the login.
 
@@ -127,18 +127,18 @@ class AuthManager:
             verification_uri_complete: The login page with the code filled in, if the server provides one.
             user_code: The code the user enters on the login page.
             expires_in: Seconds until the code expires, if the server says.
-            no_browser: Whether opening a browser on this machine is skipped.
+            browser: Whether a browser on this machine is being opened as well.
 
         Returns:
             The message to print.
         """
-        if no_browser:
-            lines = ["To log in, use a browser on any device, for example your laptop or phone."]
-        else:
+        if browser:
             lines = [
                 "Opening the login page in your browser.",
                 "If it does not open, log in from a browser on any device, for example your laptop or phone.",
             ]
+        else:
+            lines = ["To log in, use a browser on any device, for example your laptop or phone."]
 
         lines += ["", "Open this page:", f"    {verification_uri}", "and enter the code:", f"    {user_code}"]
         if verification_uri_complete:
