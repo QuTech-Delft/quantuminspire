@@ -69,7 +69,7 @@ and enter the code:
 Or open this link, which fills in the code for you:
     https://auth.quantum-inspire.com/activate?user_code=ABCD-EFGH
 
-The code expires in 15 minutes.
+The code expires in XY minutes.
 
 Waiting for you to log in... (press Ctrl+C to cancel)
 ```
@@ -120,10 +120,6 @@ Logging in with a passkey or security key does not work in a text-based browser,
 
 > [!WARNING]
 > If after installing latest version, you recieve errors with respect to token validity, please run `qi logout` and then again log in using `qi login`
-
-> [!NOTE]
-> The `--override-auth-config` option has been removed. `qi login` always uses the login settings provided by Quantum Inspire.
-
 
 ## Logout
 
