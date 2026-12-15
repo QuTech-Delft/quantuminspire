@@ -43,13 +43,13 @@ poetry run pytest --no-cov -q tests/path/to/test_file.py
 
 ## Use a development host
 
-Set `QI2_DEV_HOST` to direct the CLI or SDK to a development or test host. This is a runtime override: it takes precedence over the configured default host and is not persisted in the settings file.
-The value must include the scheme: use `http://localhost:8000`, not `localhost:8000`.
+Set `QI2_DEV_HOST` to direct the CLI or SDK to a development or test host. This is a runtime override: it doesn't replace `default_host` but the setting does get stored in the _config.json_ file.
+If the value has no scheme, `http://` is added for localhost and loopback addresses and `https://` for any other host.
 
 For example:
 
 ```bash
-export QI2_DEV_HOST=http://localhost:8000
+export QI2_DEV_HOST=localhost:8000
 poetry run qi login
 ```
 

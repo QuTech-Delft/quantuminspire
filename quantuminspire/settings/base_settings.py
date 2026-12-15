@@ -6,7 +6,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, Type, cast
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
-from qi2_shared.settings import write_private_file
+from qi2_shared.settings import API_SETTINGS_DIR, API_SETTINGS_FILENAME, write_private_file
 
 
 def ensure_config_file_exists(
@@ -62,15 +62,10 @@ class BaseConfigSettings(BaseSettings, ABC):  # pylint: disable=too-few-public-m
     )
 
     @classmethod
-    def file_marker(cls) -> List[str]:
-        """Return the full JSON file path (base_dir + subpath)."""
-        return [".quantuminspire", "config.json"]
-
-    @classmethod
     def json_file(cls, path: Optional[Path] = None) -> Path:
         """Return the full JSON file path (base_dir + subpath)."""
         parent_dir = path or cls.base_dir()
-        return Path.joinpath(parent_dir, *cls.file_marker())
+        return Path.joinpath(parent_dir, API_SETTINGS_DIR, API_SETTINGS_FILENAME)
 
     @classmethod
     @abstractmethod

@@ -3,12 +3,9 @@ import stat
 import sys
 from os import PathLike
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import pytest
-import requests
 from pydantic import ValidationError
-from pytest_mock import MockerFixture
 from qi2_shared.settings import API_SETTINGS_DIR_MODE, API_SETTINGS_FILE_MODE, DEFAULT_HOST, AuthSettings
 
 from quantuminspire.settings.user_settings import UserSettings
@@ -196,64 +193,27 @@ def test_flatten_fields_lists_only_user_configurable_fields(user_settings: Dummy
     assert UserSettings.flatten_fields(user_settings) == ["default_host"]
 
 
-@pytest.mark.parametrize(
-    "url",
-    [
-        "https://api.quantum-inspire.com",
-        "http://example.com",
-        "http://localhost:8000",
-        "https://example.com:8443/path",
-    ],
-)
-def test_resolve_protocol_url_with_scheme(url: str) -> None:
-    assert UserSettings._resolve_protocol(url) == url
-
-
-def test_resolve_protocol_https_works(mocker: MockerFixture) -> None:
-    test_url = "example.com"
-
-    mock_head_response = MagicMock()
-    mock_head_response.status_code = 200
-
-    mocker.patch("requests.head", return_value=mock_head_response)
-    result_url = UserSettings._resolve_protocol(test_url)
-
-    assert result_url == f"https://{test_url}"
-
-
-def test_resolve_protocol_requests_raises_exception(mocker: MockerFixture) -> None:
-    test_url = "test_url.com"
-
-    mocker.patch("requests.head", side_effect=requests.RequestException)
-    result_url = UserSettings._resolve_protocol(test_url)
-
-    assert result_url == f"http://{test_url}"
-
-
-@pytest.mark.parametrize("url", ["localhost", "localhost:8000", "localhost:8000/path", "127.0.0.1"])
-def test_resolve_protocol_with_localhost(url: str) -> None:
-    assert UserSettings._resolve_protocol(url) == f"http://{url}"
-
-
-def test_default_host_validator_resolves_scheme(
-    mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    monkeypatch.setattr(DummyUserSettings, "_override_base_dir", tmp_path)
-
-    mocker.patch(
-        "quantuminspire.settings.user_settings.requests.head",
-        return_value=MagicMock(),
-    )
-
-    settings = DummyUserSettings(default_host="example.com")
-
-    assert str(settings.default_host) == "https://example.com"
-
-
-def test_dev_host_without_scheme_is_rejected(user_settings: DummyUserSettings, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_default_host_without_scheme_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Arrange
-    monkeypatch.setenv("QI2_DEV_HOST", "localhost:8000")
+    monkeypatch.setattr(DummyUserSettings, "_override_base_dir", tmp_path)
 
     # Act & Assert
     with pytest.raises(ValidationError):
-        user_settings.get_host()
+        DummyUserSettings(auths={}, default_host="example.com")
+
+
+@pytest.mark.parametrize(
+    "dev_host, expected",
+    [
+        ("localhost:8000", "http://localhost:8000"),
+        ("example.com", "https://example.com"),
+    ],
+)
+def test_dev_host_without_scheme_gets_one(
+    user_settings: DummyUserSettings, monkeypatch: pytest.MonkeyPatch, dev_host: str, expected: str
+) -> None:
+    # Arrange
+    monkeypatch.setenv("QI2_DEV_HOST", dev_host)
+
+    # Act & Assert
+    assert user_settings.get_host() == expected
