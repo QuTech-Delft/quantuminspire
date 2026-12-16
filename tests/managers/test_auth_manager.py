@@ -9,10 +9,10 @@ import pytest
 from compute_api_client import Member, Role
 from compute_api_client.exceptions import ForbiddenException
 from pytest_mock import MockerFixture
-from qi2_shared.settings import AuthSettings
+from qi2_shared.settings import AuthSettings, TokenInfo
 
 from quantuminspire.managers.auth_manager import AuthManager
-from quantuminspire.settings.user_settings import AuthSettings, TokenInfo, UserSettings
+from quantuminspire.settings.user_settings import UserSettings
 from quantuminspire.utils.authentication import OauthDeviceSession
 from tests.conftest import TestBaseDirMixin
 from tests.utils.test_authentication import EXAMPLE_TOKENINFO
