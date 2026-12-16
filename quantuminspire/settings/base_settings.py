@@ -6,7 +6,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, Type, cast
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
-from qi2_shared.settings import API_SETTINGS_DIR, API_SETTINGS_FILENAME, write_private_file
+from qi2_shared.settings import API_SETTINGS_DIR, API_SETTINGS_FILENAME, API_SETTINGS_JSON_INDENT, write_private_file
 
 
 def ensure_config_file_exists(
@@ -25,7 +25,9 @@ def ensure_config_file_exists(
     """
     if not file_path.exists():
         default_content = default_factory() if default_factory else {}
-        write_private_file(file_path, json.dumps(default_content, indent=4), encoding=file_encoding)
+        write_private_file(
+            file_path, json.dumps(default_content, indent=API_SETTINGS_JSON_INDENT), encoding=file_encoding
+        )
 
 
 class JsonConfigSettingsSource(PydanticBaseSettingsSource):
@@ -158,7 +160,7 @@ class BaseConfigSettings(BaseSettings, ABC):  # pylint: disable=too-few-public-m
 
         write_private_file(
             self.__class__.json_file(),
-            self.model_dump_json(indent=4),
+            self.model_dump_json(indent=API_SETTINGS_JSON_INDENT),
             encoding=self.model_config.get("env_file_encoding", "utf-8"),
         )
 
