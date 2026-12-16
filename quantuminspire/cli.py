@@ -141,6 +141,8 @@ def main() -> None:
         \b
         qi login
 
+    On a machine without a browser, such as an HPC system, use 'qi login --no-browser'.
+
 
 
     If you want to simply run a job on the system and not save any settings,
@@ -228,12 +230,26 @@ def main() -> None:
 
 @app.command("login")
 def login(
-    override_auth_config: bool = typer.Option(False, help="Whether to override existing authentication configuration."),
     force: bool = typer.Option(False, help="Force a new login even if already logged in."),
+    browser: bool = typer.Option(
+        True,
+        help="Whether to automatically open a browser on this machine; use --no-browser to only print the login link "
+        "and code.",
+    ),
 ) -> None:
-    """Authenticate to Quantum Inspire."""
+    """Authenticate to Quantum Inspire.
+
+    Prints a login link and a code, and opens the link in your browser. You can approve the login from a browser on
+    any device.
+
+    \b
+    Examples:
+      qi login
+      qi login --no-browser
+      qi login --force
+    """
     api = Api()
-    api.login(override_auth_config, force)
+    api.login(force=force, browser=browser)
 
 
 @app.command("logout")
