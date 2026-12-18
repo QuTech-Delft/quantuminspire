@@ -1,7 +1,7 @@
 import asyncio
 import time
 import webbrowser
-from typing import cast
+from typing import Optional, cast
 
 import jwt
 from compute_api_client import ApiClient, AuthConfigApi, Configuration, MembersApi
@@ -68,48 +68,106 @@ class AuthManager:
         self._user_settings.auths[host].tokens = None
         self._user_settings.save()
 
-    def login(self, host: Url, override_auth_config: bool) -> None:
+    def login(self, host: Url, browser: bool = True) -> None:
         """Perform an interactive OAuth login for the given host.
 
-        Optionally fetches authentication configuration, starts the OAuth device
-        flow, stores the obtained tokens, and sets the team member ID.
+        Fetches the authentication configuration from the host, starts the OAuth device flow, stores the obtained
+        tokens, and sets the team member ID.
+
+        The device flow does not need a browser on this machine: the user can open the printed link on any other device
+        and approve the login there.
 
         Args:
             host: API host to authenticate against.
-            override_auth_config: If False, fetch auth configuration from the host
-                before logging in.
+            browser: Whether to open the login page in a browser on this machine.
         """
-        if not override_auth_config:
-            run_async(self._fetch_auth_settings(host))
+        run_async(self._fetch_auth_settings(host))
 
         host_auth_settings = self._user_settings.auths[host]
 
         auth_session = OauthDeviceSession(host_auth_settings)
 
         login_info = auth_session.initialize_authorization()
-        login_url = login_info["verification_uri_complete"]
-        message = (
-            "Opening login page. "
-            "If the web page does not open automatically, please open: "
-            f"{login_url} in your browser. "
-            f"If prompted to verify a code, please confirm it is as follows: {login_info['user_code']}"
+        verification_uri = str(login_info["verification_uri"])
+        # verification_uri_complete has the code filled in; it is optional in the device flow (RFC 8628)
+        verification_uri_complete = login_info.get("verification_uri_complete")
+        login_link = str(verification_uri_complete or verification_uri)
+
+        # Print, and flush, before opening a browser: a text-based browser takes over the terminal until it is closed
+        print(
+            self._login_instructions(
+                verification_uri=verification_uri,
+                verification_uri_complete=verification_uri_complete,
+                user_code=str(login_info["user_code"]),
+                expires_in=login_info.get("expires_in"),
+                browser=browser,
+            ),
+            flush=True,
         )
-        print(message, flush=True)
-        webbrowser.open(login_info["verification_uri_complete"], new=2)
+        if browser:
+            webbrowser.open(login_link, new=2)
+
+        print("\nWaiting for you to log in... (press Ctrl+C to cancel)", flush=True)
         tokens = auth_session.poll_for_tokens()
         self._store_tokens(host, tokens)
         print(f"Login successful! Using member ID {host_auth_settings.team_member_id}", flush=True)
 
+    @staticmethod
+    def _login_instructions(
+        verification_uri: str,
+        verification_uri_complete: Optional[str],
+        user_code: str,
+        expires_in: Optional[int],
+        browser: bool,
+    ) -> str:
+        """Build the message that tells the user how to approve the login.
+
+        Args:
+            verification_uri: The login page, where the user enters the code.
+            verification_uri_complete: The login page with the code filled in, if the server provides one.
+            user_code: The code the user enters on the login page.
+            expires_in: Seconds until the code expires, if the server says.
+            browser: Whether a browser on this machine is being opened as well.
+
+        Returns:
+            The message to print.
+        """
+        if browser:
+            lines = [
+                "Opening the login page in your browser.",
+                "If it does not open, log in from a browser on any device, for example your laptop or phone.",
+            ]
+        else:
+            lines = ["To log in, use a browser on any device, for example your laptop or phone."]
+
+        lines += ["", "Open this page:", f"    {verification_uri}", "and enter the code:", f"    {user_code}"]
+        if verification_uri_complete:
+            lines += ["", "Or open this link, which fills in the code for you:", f"    {verification_uri_complete}"]
+        if expires_in:
+            minutes = max(1, round(int(expires_in) / 60))
+            lines += ["", f"The code expires in {minutes} minute{'s' if minutes != 1 else ''}."]
+        return "\n".join(lines) + "\n"
+
     async def _fetch_auth_settings(self, host: Url) -> None:
-        """Fetch suggested auth settings for host."""
+        """Fetch the auth settings for the host and update the stored ones with them.
+
+        Only the fields the host provides are updated. The other settings of an existing entry, such as the scope and
+        the team member ID, are kept.
+        """
 
         async with ApiClient(Configuration(host=host)) as api_client:
             auth_config = await AuthConfigApi(api_client).auth_config_auth_config_get()
-            self._user_settings.auths[host] = AuthSettings(
-                client_id=auth_config.client_id,
-                audience=auth_config.audience,
-                well_known_endpoint=auth_config.well_known_endpoint,
-            )
+
+        server_fields = {
+            "client_id": auth_config.client_id,
+            "audience": auth_config.audience,
+            "well_known_endpoint": auth_config.well_known_endpoint,
+        }
+        existing = self._user_settings.auths.get(host)
+        if existing is None:
+            self._user_settings.auths[host] = AuthSettings(**server_fields)
+        else:
+            self._user_settings.auths[host] = existing.model_copy(update=server_fields)
 
     def _store_tokens(self, host: Url, tokens: TokenInfo) -> None:
         """Store OAuth tokens for a given host.
