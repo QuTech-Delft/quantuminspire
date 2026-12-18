@@ -12,7 +12,7 @@ from pytest import MonkeyPatch
 from pytest_mock import MockerFixture
 
 from quantuminspire.managers.auth_manager import AuthManager
-from quantuminspire.settings.user_settings import UserSettings
+from quantuminspire.settings.user_settings import AuthSettings, TokenInfo, UserSettings
 from quantuminspire.utils.authentication import OauthDeviceSession
 from tests.conftest import TestBaseDirMixin
 
@@ -98,69 +98,199 @@ def test_login_required(auth_manager: AuthManager, mocker: MockerFixture, is_aut
     assert auth_manager.login_required(host) is login_required
 
 
-@pytest.mark.parametrize(
-    "override_auth_config",
-    [
-        (True),
-        (False),
-    ],
-)
-def test_login(
-    auth_manager: AuthManager, oauth_session: MagicMock, mocker: MockerFixture, override_auth_config: bool
-) -> None:
+LOGIN_INFO: dict[str, Any] = {
+    "verification_uri": "https://auth.example.com/device",
+    "verification_uri_complete": "https://auth.example.com/device?user_code=ABCD-EFGH",
+    "user_code": "ABCD-EFGH",
+    "expires_in": 600,
+}
+
+
+@pytest.fixture
+def login_mocks(auth_manager: AuthManager, oauth_session: MagicMock, mocker: MockerFixture) -> dict[str, MagicMock]:
     host = "http://example.com"
     auth_manager._user_settings.auths[host] = MagicMock(team_member_id=2)
-    fetch_auth = mocker.patch.object(auth_manager, "_fetch_auth_settings", return_value=AsyncMock())
-    oauth_session.initialize_authorization.return_value = {
-        "verification_uri_complete": "https://some_url.com",
-        "user_code": "some-code",
+    oauth_session.initialize_authorization.return_value = dict(LOGIN_INFO)
+    oauth_session.poll_for_tokens.return_value = MagicMock()
+    return {
+        "fetch_auth": mocker.patch.object(auth_manager, "_fetch_auth_settings", return_value=AsyncMock()),
+        "store_tokens": mocker.patch.object(auth_manager, "_store_tokens"),
+        "browser": mocker.patch("quantuminspire.managers.auth_manager.webbrowser.open"),
+        "print": mocker.patch("builtins.print"),
     }
-    mock_tokens = MagicMock()
-    oauth_session.poll_for_tokens.return_value = mock_tokens
-    store_tokens_mock = mocker.patch.object(auth_manager, "_store_tokens")
-    _ = mocker.patch("quantuminspire.managers.auth_manager.webbrowser.open")
-    mock_print = mocker.patch("builtins.print")
 
-    # Act
-    auth_manager.login(host, override_auth_config)
-    store_tokens_mock.assert_called_once_with(host, mock_tokens)
+
+def _printed(mock_print: MagicMock) -> str:
+    return "\n".join(str(call.args[0]) for call in mock_print.call_args_list if call.args)
+
+
+def test_login(auth_manager: AuthManager, oauth_session: MagicMock, login_mocks: dict[str, MagicMock]) -> None:
+    host = "http://example.com"
+
+    auth_manager.login(host)
+
+    login_mocks["fetch_auth"].assert_awaited_once()
+    login_mocks["store_tokens"].assert_called_once_with(host, oauth_session.poll_for_tokens.return_value)
+    login_mocks["browser"].assert_called_once_with(LOGIN_INFO["verification_uri_complete"], new=2)
     # The login message (URL + user code) must reach the user before the
     # blocking token poll: without flush it can sit in a buffered stdout
     # while the user waits, looking like a hang.
-    flushed_messages = [call.args[0] for call in mock_print.call_args_list if call.kwargs.get("flush") is True]
-    assert any("some-code" in message for message in flushed_messages)
-    if not override_auth_config:
-        fetch_auth.assert_awaited_once()
+    flushed_messages = [
+        call.args[0] for call in login_mocks["print"].call_args_list if call.kwargs.get("flush") is True
+    ]
+    assert any("ABCD-EFGH" in message for message in flushed_messages)
+
+
+def test_login_prints_instructions_before_opening_browser(
+    auth_manager: AuthManager, login_mocks: dict[str, MagicMock], mocker: MockerFixture
+) -> None:
+    # A text-based browser takes over the terminal, so the link and code must be on screen before it starts
+    order = mocker.MagicMock()
+    order.attach_mock(login_mocks["print"], "print")
+    order.attach_mock(login_mocks["browser"], "browser")
+
+    auth_manager.login("http://example.com")
+
+    names = [name for name, _, _ in order.mock_calls]
+    assert names.index("print") < names.index("browser")
+
+
+def test_login_without_browser(auth_manager: AuthManager, login_mocks: dict[str, MagicMock]) -> None:
+    auth_manager.login("http://example.com", browser=False)
+
+    login_mocks["browser"].assert_not_called()
+    printed = _printed(login_mocks["print"])
+    assert "Opening the login page" not in printed
+    assert "any device" in printed
+    assert LOGIN_INFO["verification_uri"] in printed
+    assert LOGIN_INFO["verification_uri_complete"] in printed
+    assert "ABCD-EFGH" in printed
+    assert "The code expires in 10 minutes." in printed
+    assert "Waiting for you to log in" in printed
+
+
+def test_login_without_complete_uri(
+    auth_manager: AuthManager, oauth_session: MagicMock, login_mocks: dict[str, MagicMock]
+) -> None:
+    # verification_uri_complete is optional in the device flow: fall back to the page where the code is entered
+    login_info = dict(LOGIN_INFO)
+    del login_info["verification_uri_complete"]
+    oauth_session.initialize_authorization.return_value = login_info
+
+    auth_manager.login("http://example.com")
+
+    login_mocks["browser"].assert_called_once_with(LOGIN_INFO["verification_uri"], new=2)
+    assert "fills in the code" not in _printed(login_mocks["print"])
+
+
+@pytest.mark.parametrize(
+    "browser, first_line",
+    [
+        (True, "Opening the login page in your browser."),
+        (False, "To log in, use a browser on any device, for example your laptop or phone."),
+    ],
+)
+def test_login_instructions(browser: bool, first_line: str) -> None:
+    message = AuthManager._login_instructions(
+        verification_uri="https://auth.example.com/device",
+        verification_uri_complete="https://auth.example.com/device?user_code=ABCD-EFGH",
+        user_code="ABCD-EFGH",
+        expires_in=600,
+        browser=browser,
+    )
+
+    assert message.splitlines()[0] == first_line
+    assert "Open this page:\n    https://auth.example.com/device\n" in message
+    assert "and enter the code:\n    ABCD-EFGH\n" in message
+    assert "    https://auth.example.com/device?user_code=ABCD-EFGH\n" in message
+    assert "The code expires in 10 minutes." in message
+
+
+@pytest.mark.parametrize(
+    "expires_in, expected",
+    [
+        (600, "The code expires in 10 minutes."),
+        (60, "The code expires in 1 minute."),
+        (20, "The code expires in 1 minute."),
+        (None, None),
+    ],
+)
+def test_login_instructions_expiry(expires_in: int | None, expected: str | None) -> None:
+    message = AuthManager._login_instructions(
+        verification_uri="https://auth.example.com/device",
+        verification_uri_complete=None,
+        user_code="ABCD-EFGH",
+        expires_in=expires_in,
+        browser=False,
+    )
+
+    assert "fills in the code" not in message
+    if expected is None:
+        assert "expires" not in message
     else:
-        fetch_auth.assert_not_awaited()
+        assert expected in message
 
 
-async def test_fetch_auth_settings(auth_manager: AuthManager, mocker: MockerFixture) -> None:
-    # Arrange
-    client_id = "test_client_id"
-    audience = "test_audience"
-    well_known_endpoint = "https://test.endpoint/.well-known/config"
+@pytest.fixture
+def auth_config_api(mocker: MockerFixture) -> AsyncMock:
+    auth_config = MagicMock()
+    auth_config.client_id = "test_client_id"
+    auth_config.audience = "test_audience"
+    auth_config.well_known_endpoint = "https://test.endpoint/.well-known/config"
+
+    api = AsyncMock()
+    api.auth_config_auth_config_get = AsyncMock(return_value=auth_config)
+    mocker.patch("quantuminspire.managers.auth_manager.ApiClient", return_value=MagicMock())
+    mocker.patch("quantuminspire.managers.auth_manager.AuthConfigApi", return_value=api)
+    return api
+
+
+async def test_fetch_auth_settings(auth_manager: AuthManager, auth_config_api: AsyncMock) -> None:
     host = "http://example.com"
 
-    auth_config = MagicMock()
-    auth_config.client_id = client_id
-    auth_config.audience = audience
-    auth_config.well_known_endpoint = well_known_endpoint
-
-    auth_config_api = AsyncMock()
-    auth_config_api.auth_config_auth_config_get = AsyncMock(return_value=auth_config)
-
-    mocker.patch("quantuminspire.managers.auth_manager.ApiClient", return_value=MagicMock())
-    mocker.patch("quantuminspire.managers.auth_manager.AuthConfigApi", return_value=auth_config_api)
-
-    # Act
     await auth_manager._fetch_auth_settings(host)
     auth_settings = auth_manager._user_settings.auths[host]
 
-    # Assert
-    assert auth_settings.client_id == client_id
-    assert auth_settings.audience == audience
-    assert auth_settings.well_known_endpoint == well_known_endpoint
+    assert auth_settings.client_id == "test_client_id"
+    assert auth_settings.audience == "test_audience"
+    assert auth_settings.well_known_endpoint == "https://test.endpoint/.well-known/config"
+    assert auth_settings.tokens is None
+    assert auth_settings.team_member_id is None
+
+
+async def test_fetch_auth_settings_keeps_other_fields(auth_manager: AuthManager, auth_config_api: AsyncMock) -> None:
+    # Only the three fields the host provides are replaced; the rest of the stored entry is kept
+    host = "http://example.com"
+    tokens = TokenInfo(access_token="access", expires_in=300, refresh_token="refresh")
+    auth_manager._user_settings.auths[host] = AuthSettings(
+        client_id="old_client_id",
+        audience="old_audience",
+        well_known_endpoint="https://old.endpoint/.well-known/config",
+        scope="custom scope",
+        tokens=tokens,
+        team_member_id=7,
+    )
+
+    await auth_manager._fetch_auth_settings(host)
+    auth_settings = auth_manager._user_settings.auths[host]
+
+    assert auth_settings.client_id == "test_client_id"
+    assert auth_settings.audience == "test_audience"
+    assert auth_settings.well_known_endpoint == "https://test.endpoint/.well-known/config"
+    assert auth_settings.scope == "custom scope"
+    assert auth_settings.tokens == tokens
+    assert auth_settings.team_member_id == 7
+
+
+async def test_fetch_auth_settings_leaves_other_hosts_alone(
+    auth_manager: AuthManager, auth_config_api: AsyncMock
+) -> None:
+    other = AuthSettings(client_id="other_client_id", team_member_id=3)
+    auth_manager._user_settings.auths["http://other.com"] = other
+
+    await auth_manager._fetch_auth_settings("http://example.com")
+
+    assert auth_manager._user_settings.auths["http://other.com"] == other
 
 
 async def test_wait_until_token_becomes_valid(auth_manager: AuthManager) -> None:
