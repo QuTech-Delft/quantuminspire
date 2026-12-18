@@ -6,6 +6,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, Type, cast
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
+from qi2_shared.settings import API_SETTINGS_DIR, API_SETTINGS_FILENAME, API_SETTINGS_JSON_INDENT, write_private_file
 
 
 def ensure_config_file_exists(
@@ -15,15 +16,18 @@ def ensure_config_file_exists(
 ) -> None:
     """Ensure a JSON config file exists, creating it with default content if needed.
 
+    The file is created readable and writable by its owner only, and its folder is made owner-only.
+
     Args:
         file_path: Path to the config file.
         file_encoding: Optional file encoding (defaults to system default).
         default_factory: Optional callable that returns a dict to use as default content.
     """
     if not file_path.exists():
-        file_path.parent.mkdir(parents=True, exist_ok=True)
         default_content = default_factory() if default_factory else {}
-        file_path.write_text(json.dumps(default_content, indent=4), encoding=file_encoding)
+        write_private_file(
+            file_path, json.dumps(default_content, indent=API_SETTINGS_JSON_INDENT), encoding=file_encoding
+        )
 
 
 class JsonConfigSettingsSource(PydanticBaseSettingsSource):
@@ -55,18 +59,15 @@ class BaseConfigSettings(BaseSettings, ABC):  # pylint: disable=too-few-public-m
 
     model_config = SettingsConfigDict(
         env_file_encoding="utf-8",
+        # Only prefixed environment variables override the file, so a stray DEFAULT_HOST cannot
+        env_prefix="QI2_",
     )
-
-    @classmethod
-    def file_marker(cls) -> List[str]:
-        """Return the full JSON file path (base_dir + subpath)."""
-        return [".quantuminspire", "config.json"]
 
     @classmethod
     def json_file(cls, path: Optional[Path] = None) -> Path:
         """Return the full JSON file path (base_dir + subpath)."""
         parent_dir = path or cls.base_dir()
-        return Path.joinpath(parent_dir, *cls.file_marker())
+        return Path.joinpath(parent_dir, API_SETTINGS_DIR, API_SETTINGS_FILENAME)
 
     @classmethod
     @abstractmethod
@@ -99,7 +100,7 @@ class BaseConfigSettings(BaseSettings, ABC):  # pylint: disable=too-few-public-m
 
         Args:
             init_settings: The initial settings (Settings object creation): highest priority.
-            env_settings: The configuration settings (Config inner object creation).
+            env_settings: The environment variables, prefixed with QI2_ (e.g. QI2_DEFAULT_HOST).
             file_secret_settings: The file secret settings: lowest priority
 
         Returns:
@@ -155,10 +156,12 @@ class BaseConfigSettings(BaseSettings, ABC):  # pylint: disable=too-few-public-m
         return getattr(parent, field)
 
     def save(self) -> None:
-        """Save the model instance to its JSON file."""
+        """Save the model instance to its JSON file, readable and writable by its owner only."""
 
-        self.__class__.json_file().write_text(
-            self.model_dump_json(indent=4), encoding=self.model_config.get("env_file_encoding", "utf-8")
+        write_private_file(
+            self.__class__.json_file(),
+            self.model_dump_json(indent=API_SETTINGS_JSON_INDENT),
+            encoding=self.model_config.get("env_file_encoding", "utf-8"),
         )
 
     @staticmethod

@@ -22,11 +22,6 @@ def mock_api() -> Generator[MagicMock, Any, None]:
         yield api
 
 
-@pytest.fixture(autouse=True)
-def clear_qi_host(monkeypatch: MonkeyPatch) -> None:
-    monkeypatch.delenv("QI2_DEV_HOST", raising=False)
-
-
 # ---------------------------------------------------------------------------
 # Login / Logout
 # ---------------------------------------------------------------------------
