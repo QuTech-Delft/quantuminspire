@@ -4128,14 +4128,14 @@ shellingham = ">=1.3.0"
 
 [[package]]
 name = "types-oauthlib"
-version = "4.0.1.20261217"
+version = "4.0.1.20261226"
 description = "Typing stubs for oauthlib"
 optional = false
 python-versions = ">=3.10"
 groups = ["dev"]
 files = [
-    {file = "types_oauthlib-4.0.1.20261217-py3-none-any.whl", hash = "sha256:f8b7a8a11e0e9054b35109aefdf2f3903288639f25197fde027a1d29e206dff6"},
-    {file = "types_oauthlib-4.0.1.20261217.tar.gz", hash = "sha256:a5bc4d34e14f084904e2344b2da34d2eb658f63828fdb354fd15e039f376d6b3"},
+    {file = "types_oauthlib-4.0.1.20261226-py3-none-any.whl", hash = "sha256:4f1b2be0d8d8b3c912a9cd354020ab42820122ab1fbb4832d766366b8e502eba"},
+    {file = "types_oauthlib-4.0.1.20261226.tar.gz", hash = "sha256:6dc9bb65bce114b472d464cad645fd7ac0d9abe8eaed93e5e01b2e54b420ee11"},
 ]
 
 [[package]]
